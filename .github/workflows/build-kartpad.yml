@@ -1,0 +1,50 @@
+name: Build Personal KartPad IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install 7zip
+        run: brew install p7zip
+
+      - name: Download and extract Mario Kart Wii from Pixeldrain
+        run: |
+          mkdir -p disc
+          curl -L "https://pixeldrain.com" -o disc/mkwii.7z
+          7z x disc/mkwii.7z -odisc/
+          rm disc/mkwii.7z
+          ls -lh disc/
+
+      - name: Bootstrap KartPad Builder
+        run: ./scripts/build-user-ipa.sh bootstrap
+
+      - name: Build Personal IPA and Game Data
+        run: |
+          DISC_FILE=$(find disc -type f \( -iname "*.wbfs" -o -iname "*.iso" \) | head -n 1)
+          echo "Using disc image: $DISC_FILE"
+          ./scripts/build-user-ipa.sh build "$DISC_FILE"
+
+      - name: Package Outputs
+        run: |
+          mkdir -p release-output
+          find . -maxdepth 3 -name "*.ipa" -exec cp {} release-output/ \;
+          if [ -d "KartPad game data" ]; then
+            zip -r "release-output/KartPad-game-data.zip" "KartPad game data"
+          elif [ -d "artifacts/KartPad-game-data" ]; then
+            zip -r "release-output/KartPad-game-data.zip" "artifacts/KartPad-game-data"
+          fi
+          ls -lh release-output/
+
+      - name: Upload Personal IPA and Game Data
+        uses: actions/upload-artifact@v4
+        with:
+          name: KartPad-iPadOS-Build
+          path: release-output/*
